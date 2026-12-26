@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Heathkit H8 Emulator</title>
+<meta name="claude:search" content="A Heathkit H8 computer emulator with an 8080 CPU, Benton Harbor style BASIC, octal front panel keypad, seven-segment display and monochrome CRT terminal. Load sample machine code programs and run or single-step them.">
+<style>
+:root{box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0);--bg:#cfc8b8;--ink:#201d18;--card:#e9e3d4;color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#1d1b17;--ink:#e6dfcf;--card:#2b2822;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#1d1b17;--ink:#e6dfcf;--card:#2b2822;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;padding:16px;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,sans-serif}
+main{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;max-width:1100px;margin:auto}
+@media(min-width:640px){main{grid-template-columns:minmax(0,1fr) clamp(260px,30%,330px)}}
+#machine{min-width:0}aside{min-width:0;background:var(--card);padding:14px;border-radius:6px;align-self:flex-start}
+#crt{background:#34312b;border-radius:18px;padding:18px;cursor:text}
+#screen{margin:0;height:300px;overflow:hidden;border-radius:22px/16px;padding:14px;color:#6dff8a;text-shadow:0 0 5px #2c6;font:14px/17px ui-monospace,Menlo,monospace;white-space:pre-wrap;word-break:break-all;background:repeating-linear-gradient(#0000 0 2px,#0006 2px 3px),radial-gradient(#0d2a14,#030a05)}
+#crt:focus-within{outline:3px solid #6dff8a}#kb{position:absolute;opacity:0;width:1px;height:1px}
+#panel{margin-top:12px;border-radius:8px 8px 4px 4px;overflow:hidden;background:#c8c8c3;border-left:16px solid #141414;border-right:16px solid #141414;box-shadow:0 6px 14px #0006;color:#eee}
+#slot{height:12px;background:linear-gradient(#0a0a0a,#2a2a2a);margin:10px 8px 0;border-radius:2px}
+#face{display:flex;flex-wrap:wrap;gap:18px;justify-content:space-between;padding:14px 18px 20px}
+#left{flex:1 1 340px;min-width:0;display:flex;flex-direction:column;gap:26px}
+#win{background:linear-gradient(#5e0b0b,#3a0505);padding:10px 12px 8px;display:flex;gap:14px;align-items:center;border-radius:2px;box-shadow:inset 0 0 14px #000a;width:max-content;max-width:100%;overflow-x:auto}
+#leds{display:grid;gap:5px;font-size:10px;color:#fff}
+.led{display:flex;align-items:center}.led i{width:10px;height:10px;border-radius:50%;background:#5a1210;margin-right:7px}.led.on i{background:#ff7a3a;box-shadow:0 0 8px #ff5a2a}
+#disp{display:flex;gap:3px}#disp svg{width:26px;height:42px;transform:skewX(-6deg)}
+#disp svg:nth-child(3){margin-right:8px}#disp svg:nth-child(6){margin-right:30px}
+#lab{display:flex;margin-top:4px;font-size:10px;color:#fff}
+.ad,.dr{display:flex;align-items:center;gap:6px}.ad{width:179px;margin-right:30px}.dr{width:84px}
+.ad::before,.ad::after,.dr::before,.dr::after{content:'';flex:1;height:1px;background:#eee}
+#plate{align-self:flex-start;background:#111;border:2px solid #aaa;outline:1px solid #333;display:flex;font:700 16px Georgia,serif;letter-spacing:.25em}
+#plate b{padding:6px 12px;background:linear-gradient(#2a2a2a,#0d0d0d);color:#ddd}#plate i{width:90px;background:#1a1a1a;border-left:2px solid #666}
+#keys{display:grid;grid-template-columns:repeat(4,50px);gap:6px;background:#173331;padding:8px;border-radius:2px;align-self:flex-start}
+#keys button{height:54px;background:#0a0a0a;color:#fff;border:0;border-radius:5px 5px 3px 3px;box-shadow:0 3px 0 #000;cursor:pointer;font:700 17px/1 system-ui;padding:3px 0 2px}
+#keys button:active{transform:translateY(2px)}#keys s{display:block;text-decoration:none;font-size:7px;color:#ddd;line-height:9px}
+#keys small{display:block;font-size:7px;color:#999;font-weight:400;margin-top:2px}
+#lip{height:28px;background:linear-gradient(#f0f0ec,#b9b9b4)}
+button,select{font:inherit}
+footer{text-align:center;max-width:1100px;margin:24px auto 8px;font-size:12px;opacity:.85}select{width:100%;padding:6px}pre.code{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}.act button{padding:6px 12px;margin:0 4px 4px 0;cursor:pointer}
+</style></head><body>
+<main>
+<div id="machine">
+<div id="crt"><pre id="screen" aria-label="Terminal screen"></pre><input id="kb" autocomplete="off" autocapitalize="characters" aria-label="Terminal keyboard"></div>
+<div id="panel"><div id="slot"></div>
+<div id="face"><div id="left">
+<div id="win"><div id="leds"><span class="led"><i></i>ION</span><span class="led"><i></i>MON</span><span class="led"><i></i>RUN</span><span class="led on"><i></i>PWR</span></div>
+<div><div id="disp"></div><div id="lab"><span class="ad">ADDRESS</span><span class="dr">DATA/REGISTER</span></div></div></div>
+<div id="plate"><b>HEATHKIT</b><i></i></div></div>
+<div id="keys"></div></div><div id="lip"></div></div></div>
+<aside>
+<label for="ex"><b>Example programs</b></label><select id="ex"></select>
+<p id="desc"></p><p id="how"></p>
+<div class="act"><button id="bas">Start BASIC</button><button id="load">Load</button><button id="run">Load and run</button><button id="rtm">Return to monitor</button><button id="rst">Reset (RST0)</button></div>
+<pre class="code" id="list"></pre>
+<p><b>Front panel</b><br>Numbers are split octal: 040100 means high byte 040, low byte 100.<br>
+<b>MEM</b> (E), then 6 octal digits: view memory. <b>NEXT</b> and <b>LAST</b> (A, B) step. <b>ALTER</b> (D) toggles alter; type 3 digits per byte.<br>
+<b>REG</b> (F), then 0 SP, 1 AF, 2 BC, 3 DE, 4 HL, F PC. ALTER, then 6 digits, changes it.<br>
+<b>4</b> GO, <b>7</b> SI, <b>5</b> IN, <b>6</b> OUT (memory view: high byte is data, low byte is port), <b>8</b> LOAD, <b>9</b> DUMP (saved in this browser). <b>C</b> cancels.<br>
+Click the screen to type on the terminal. Otherwise your keyboard drives the keypad (0-9, A-F).<br>
+<b>BASIC:</b> type numbered lines, then RUN, LIST, SCRATCH or BYE. Esc or Ctrl-C breaks. Variables are numeric.<br>
+The PAM-8 monitor and Benton Harbor BASIC are simulated, not the original Heath software.</p>
+</aside>
+</main>
+<footer><b>Heathkit H8 Emulator SP v. 0.2</b><br>Idea, concept, ESP32 code by Stefano Paganini (C) 2026<br>Part of the Emulator Javascript code built by Claude  (C) Anthropic.<br>All trademarks, service marks, and trade names mentioned on this site are the property of their respective owners.</footer>
+<script>
+const $=id=>document.getElementById(id),M=new Uint8Array(65536),R=[0,0,0,0,0,0,0,0],q=[];
+let PC=0x2040,SP=0x2280,F={s:0,z:0,a:0,p:0,c:0},run=false,ie=0;
+let mode='reg',reg=6,addr=0x2040,entry=null,alter=false,text='',col=0;
+function out(c){c&=127;if(c==13)col=0;else if(c==8)text=text.slice(0,-1);else if(c==12)text='';else if(c==10||c>31){text+=String.fromCharCode(c);if(c==10)col=0;else if(++col>=64){text+='\n';col=0}}
+ text=text.split('\n').slice(-40).join('\n')}
+const fetch8=()=>{const v=M[PC];PC=PC+1&65535;return v},fetch16=()=>fetch8()|fetch8()<<8;
+const get=i=>i==6?M[R[4]<<8|R[5]]:R[i],set=(i,v)=>{if(i==6)M[R[4]<<8|R[5]]=v;else R[i]=v&255};
+const rp=i=>i==3?SP:R[i*2]<<8|R[i*2+1],srp=(i,v)=>{v&=65535;if(i==3)SP=v;else{R[i*2]=v>>8;R[i*2+1]=v&255}};
+const push=v=>{SP=SP-1&65535;M[SP]=v>>8;SP=SP-1&65535;M[SP]=v&255},pop=()=>{const v=M[SP]|M[SP+1&65535]<<8;SP=SP+2&65535;return v};
+const psw=()=>F.s<<7|F.z<<6|F.a<<4|F.p<<2|2|F.c;
+const spsw=v=>{F={s:v>>7&1,z:v>>6&1,a:v>>4&1,p:v>>2&1,c:v&1}};
+function szp(v){F.s=v>>7;F.z=+!v;let p=1,x=v;while(x){p^=x&1;x>>=1}F.p=p;return v}
+function add(a,b,c){F.a=+((a&15)+(b&15)+c>15);const r=a+b+c;F.c=+(r>255);return szp(r&255)}
+function sub(a,b,c){const r=add(a,~b&255,1-c);F.c^=1;return r}
+function alu(o,v){const a=R[7];
+ if(o<2)R[7]=add(a,v,o&&F.c);else if(o<4)R[7]=sub(a,v,o==3?F.c:0);else if(o==7)sub(a,v,0);
+ else{R[7]=szp(o==4?a&v:o==5?a^v:a|v);F.a=o==4?+!!((a|v)&8):0;F.c=0}}
+const cond=c=>[F.z,F.c,F.p,F.s][c>>1]==(c&1);
+const inp=p=>p==0xFA?q.shift()||0:p==0xFB?1|(q.length?2:0):255;
+const outp=(p,v)=>{if(p==0xFA)out(v)};
+function step(){
+ const op=fetch8(),d=op>>3&7,s=op&7,p=op>>4&3;
+ if(op==0x76){run=false;return}
+ if(op>=0x40&&op<0x80)return set(d,get(s));
+ if(op>=0x80&&op<0xC0)return alu(d,get(s));
+ if(op<0x40){
+  if(s==1){if(op&8){const r=rp(2)+rp(p);F.c=+(r>65535);srp(2,r)}else srp(p,fetch16())}
+  else if(s==2){if(d<4){const a=rp(p);if(d&1)R[7]=M[a];else M[a]=R[7]}
+   else{const a=fetch16();if(d==4){M[a]=R[5];M[a+1&65535]=R[4]}else if(d==5){R[5]=M[a];R[4]=M[a+1&65535]}else if(d==6)M[a]=R[7];else R[7]=M[a]}}
+  else if(s==3)srp(p,rp(p)+(op&8?-1:1));
+  else if(s==4){const v=get(d)+1&255;F.a=+!(v&15);set(d,szp(v))}
+  else if(s==5){const v=get(d)-1&255;F.a=+((v&15)!=15);set(d,szp(v))}
+  else if(s==6)set(d,fetch8());
+  else if(s==7){let a=R[7],c=F.c;
+   if(d==0){F.c=a>>7;a=a<<1|F.c}else if(d==1){F.c=a&1;a=a>>1|F.c<<7}
+   else if(d==2){F.c=a>>7;a=a<<1|c}else if(d==3){F.c=a&1;a=a>>1|c<<7}
+   else if(d==4){let n=0;if(F.a||(a&15)>9)n=6;if(c||a>0x99){n|=0x60;c=1}a=add(a,n,0);F.c=c}
+   else if(d==5)a^=255;else if(d==6)F.c=1;else F.c^=1;
+   R[7]=a&255}
+  return}
+ if(s==0){if(cond(d))PC=pop()}
+ else if(s==1){if(!(op&8)){const v=pop();if(p==3){R[7]=v>>8;spsw(v)}else srp(p,v)}else if(p<2)PC=pop();else if(p==2)PC=rp(2);else SP=rp(2)}
+ else if(s==2){const a=fetch16();if(cond(d))PC=a}
+ else if(s==3){if(d<2)PC=fetch16();else if(d==2)outp(fetch8(),R[7]);else if(d==3)R[7]=inp(fetch8());
+  else if(d==4){const v=pop();push(rp(2));srp(2,v)}else if(d==5){const v=rp(1);srp(1,rp(2));srp(2,v)}else ie=d&1}
+ else if(s==4){const a=fetch16();if(cond(d)){push(PC);PC=a}}
+ else if(s==5){if(op&8){const a=fetch16();push(PC);PC=a}else push(p==3?R[7]<<8|psw():rp(p))}
+ else if(s==6)alu(d,fetch8());
+ else{push(PC);PC=op&56}
+}
+// tiny label assembler over hex: :name defines, @name is an address, =text is a string
+function asm(src){const t=src.trim().split(/\s+/),L={},b=[];
+ for(const pass of[0,1]){let n=0;for(const k of t){
+  if(k[0]==':')L[k.slice(1)]=0x2040+n;
+  else if(k[0]=='@'){if(pass)b.push(L[k.slice(1)]&255,L[k.slice(1)]>>8);n+=2}
+  else if(k[0]=='='){const x=k.slice(1).replace(/_/g,' ').replace(/~/g,'\r\n')+'\0';n+=x.length;if(pass)for(const c of x)b.push(c.charCodeAt(0))}
+  else{n++;if(pass)b.push(parseInt(k,16))}}}
+ return b}
+const IO=` :puts 7E B7 C8 CD @putc 23 C3 @puts
+ :putc F5 :w DB FB E6 01 CA @w F1 D3 FA C9
+ :getc DB FB E6 02 CA @getc DB FA C9`;
+const EX=[
+['Hello, world','Prints a greeting on the terminal, then halts.','Press Load and run.','31 00 30 21 @msg CD @puts 76 :msg =HELLO_FROM_THE_HEATHKIT_H8~'],
+['Keyboard echo','Repeats every key you type.','Load and run, click the screen and type. Use Return to monitor to stop.','31 00 30 :l CD @getc CD @putc FE 0D C2 @l 3E 0A CD @putc C3 @l'],
+['Alphabet','Counts through A to Z in a register loop.','Load and run. To watch it work, press Load, then 7 repeatedly.','31 00 30 06 1A 3E 41 :l CD @putc 3C 05 C2 @l 76'],
+['Counter on the LEDs','Increments the byte at 040200 with a delay loop.','Load, press MEM (E), enter 040200, then press 4 (GO). The right three digits count in octal.','31 00 30 21 80 20 36 00 :l 34 01 00 40 :d 0B 78 B1 C2 @d C3 @l'],
+['Add two digits','Reads two digits and prints their sum.','Load and run, click the screen and type two digits, such as 7 and 8.','31 00 30 :l 3E 3F CD @putc CD @getc CD @putc D6 30 47 3E 2B CD @putc CD @getc CD @putc D6 30 80 47 3E 3D CD @putc 78 06 2F :t 04 D6 0A D2 @t C6 3A 4F 78 CD @putc 79 CD @putc 3E 0D CD @putc 3E 0A CD @putc C3 @l'],
+['Countdown','Prints the digits from 9 down to 0.','Press Load and run.','31 00 30 3E 39 :l CD @putc 3D FE 2F C2 @l 76'],
+['Star triangle','Two nested loops draw eight rows of stars.','Press Load and run.','31 00 30 06 01 :r 48 3E 2A :s CD @putc 0D C2 @s 3E 0D CD @putc 3E 0A CD @putc 04 78 FE 09 C2 @r 76'],
+['Key to binary','Shows the ASCII code of each key in binary.','Load and run, click the screen and type.','31 00 30 :l CD @getc CD @putc 4F 3E 3D CD @putc 06 08 :b 79 07 4F E6 01 C6 30 CD @putc 05 C2 @b 3E 0D CD @putc 3E 0A CD @putc C3 @l'],
+['Squares','A FOR loop prints numbers and their squares.','Load and run.','10 FOR I=1 TO 10|20 PRINT I,I*I|30 NEXT I',1],
+['Guess the number','Find a secret number from 1 to 100.','Load and run, click the screen, type a guess and press Enter.','10 N=INT(RND(1)*100)+1|20 INPUT "YOUR GUESS";G|30 IF G<N THEN PRINT "TOO LOW":GOTO 20|40 IF G>N THEN PRINT "TOO HIGH":GOTO 20|50 PRINT "YOU GOT IT"',1],
+['Sine wave','Plots a sine curve with TAB.','Load and run.','10 FOR X=0 TO 12 STEP .4|20 PRINT TAB(30+INT(20*SIN(X)));"*"|30 NEXT X',1],
+['Prime numbers','Finds the primes below 100 by trial division.','Load and run.','10 PRINT 2;|20 FOR N=3 TO 99 STEP 2|30 D=3|40 IF D*D>N THEN PRINT N;:GOTO 70|50 IF N/D<>INT(N/D) THEN D=D+2:GOTO 40|70 NEXT N|80 PRINT',1]];
+// Benton Harbor style BASIC, interpreted in JavaScript
+let B=null,t,i;
+const TOK=/"[^"]*"?|(\d+\.?\d*|\.\d+)(E[+-]?\d+)?|SCRATCH|RETURN|PRINT|INPUT|GOSUB|GOTO|THEN|NEXT|STEP|STOP|LIST|CLEAR|FOR|REM|RUN|END|BYE|DIM|LET|AND|NOT|INT|RND|ABS|SQR|SIN|COS|SGN|TAB|NEW|OR|TO|IF|<>|<=|>=|[A-Z]\d?|\S/g;
+const say=s=>{for(const c of s)out(c.charCodeAt(0))};
+const eat=x=>t[i]==x&&++i,need=x=>{if(t[i++]!=x)throw'SYNTAX'};
+const FN={INT:Math.floor,ABS:Math.abs,SQR:Math.sqrt,SIN:Math.sin,COS:Math.cos,SGN:Math.sign,RND:()=>Math.random()};
+const LV=[{OR:(a,b)=>+!!(a||b)},{AND:(a,b)=>+!!(a&&b)},{'=':(a,b)=>+(a==b),'<>':(a,b)=>+(a!=b),'<':(a,b)=>+(a<b),'>':(a,b)=>+(a>b),'<=':(a,b)=>+(a<=b),'>=':(a,b)=>+(a>=b)},{'+':(a,b)=>a+b,'-':(a,b)=>a-b},{'*':(a,b)=>a*b,'/':(a,b)=>{if(!b)throw'DIVIDE BY ZERO';return a/b}}];
+function expr(l=0){if(l==5)return un();let v=expr(l+1);while(Object.hasOwn(LV[l],t[i])){const f=LV[l][t[i++]];v=f(v,expr(l+1))}return v}
+const un=()=>eat('-')?-un():eat('NOT')?+!un():pw();
+function pw(){let v=prim();while(eat('^'))v=v**prim();return v}
+function vname(){const n=t[i++];if(!/^[A-Z]\d?$/.test(n))throw'SYNTAX';if(eat('(')){const k=expr();need(')');return n+'('+k}return n}
+function prim(){const k=t[i];if(eat('(')){const v=expr();need(')');return v}if(Object.hasOwn(FN,k)){i++;need('(');const v=expr();need(')');return FN[k](v)}if(/^[\d.]/.test(k)){i++;return +k}return B.vars[vname()]||0}
+const assign=()=>{const v=vname();need('=');B.vars[v]=expr()};
+function jump(n){const j=B.code.findIndex(s=>s.n==n);if(j<0)throw'NO LINE';B.pc=j}
+function stmt(){const k=t[i++];
+ switch(k){
+ case'REM':case'DIM':i=t.length;break;
+ case'PRINT':{let nl=true;while(i<t.length){nl=true;if(eat(';'))nl=false;else if(eat(',')){say(' '.repeat(14-col%14));nl=false}else if(t[i][0]=='"')say(t[i++].replace(/"/g,''));else if(eat('TAB')){need('(');const n=expr();need(')');say(' '.repeat(Math.max(0,Math.min(63,Math.floor(n))-col)));nl=false}else{const v=expr();say((v<0?'':' ')+(+v.toPrecision(6))+' ')}}if(nl)say('\r\n');break}
+ case'INPUT':if(t[i]&&t[i][0]=='"'){say(t[i++].replace(/"/g,''));eat(';')||eat(',')}say('? ');B.input=vname();B.run=false;break;
+ case'LET':assign();break;
+ case'GOTO':jump(expr());break;
+ case'GOSUB':{const n=expr();B.gos.push(B.pc);jump(n);break}
+ case'RETURN':if(!B.gos.length)throw'RETURN';B.pc=B.gos.pop();break;
+ case'IF':{const c=expr();need('THEN');if(!c){while(B.code[B.pc]&&B.code[B.pc].n==B.n)B.pc++;i=t.length}else if(/^\d/.test(t[i]))jump(+t[i++]);else stmt();break}
+ case'FOR':{const v=vname();need('=');B.vars[v]=expr();need('TO');const lim=expr(),st=eat('STEP')?expr():1;B.fors=B.fors.filter(f=>f.v!=v);B.fors.push({v,lim,st,pc:B.pc});break}
+ case'NEXT':{const v=i<t.length?vname():null;let f;while((f=B.fors.at(-1))&&v&&f.v!=v)B.fors.pop();if(!f)throw'NEXT';B.vars[f.v]+=f.st;if((B.vars[f.v]-f.lim)*f.st<=1e-9)B.pc=f.pc;else B.fors.pop();break}
+ case'END':case'STOP':B.pc=B.code.length;break;
+ default:i--;assign()}}
+function parse(src,n){const r=[{n,t:[]}];let rem=false;for(const k of src.match(TOK)||[]){if(k==':'&&!rem)r.push({n,t:[]});else{r.at(-1).t.push(k);if(k=='REM')rem=true}}return r}
+const done=()=>{B.run=false;say('*')};
+function tick(){for(let n=0;n<200&&B&&B.run;n++){if(B.pc>=B.code.length){done();break}const s=B.code[B.pc++];B.n=s.n;t=s.t;i=0;try{stmt();if(i<t.length)throw'SYNTAX'}catch(e){say('\r\n'+(typeof e=='string'?e:'SYNTAX')+' ERROR'+(B.n?' AT LINE '+B.n:'')+'\r\n');done()}}}
+function start(code){Object.assign(B,{code,pc:0,fors:[],gos:[],run:true})}
+function enter(line){
+ if(B.input){const v=Number(line.trim()||NaN);if(isNaN(v))return say('? ');B.vars[B.input]=v;B.input=null;B.run=true;return}
+ const m=line.match(/^\s*(\d+)\s*(.*)$/);if(m){if(m[2])B.prog[+m[1]]=m[2];else delete B.prog[+m[1]];return}
+ const k=line.trim();
+ if(k=='RUN'){B.vars={};const c=[];for(const n in B.prog)c.push(...parse(B.prog[n],+n));start(c)}
+ else if(k=='LIST'){for(const n in B.prog)say(n+' '+B.prog[n]+'\r\n');say('*')}
+ else if(k=='SCRATCH'||k=='NEW'){B.prog={};B.vars={};say('*')}
+ else if(k=='CLEAR'){B.vars={};say('*')}
+ else if(k=='BYE'){B=null;say('H8 MONITOR\r\n')}
+ else if(k)start(parse(k,0));else say('*')}
+function bkey(c){
+ if(c==3||c==27){B.run=false;B.input=null;B.line='';say('\r\nBREAK\r\n*')}
+ else if(B.run)return;
+ else if(c==13){say('\r\n');const l=B.line;B.line='';enter(l)}
+ else if(c==8){if(B.line){B.line=B.line.slice(0,-1);out(8)}}
+ else if(c>31){B.line+=String.fromCharCode(c);out(c)}}
+function basic(){stop();B={prog:{},vars:{},line:'',run:false,input:null};say('BENTON HARBOR BASIC (SIMULATED)\r\n')}
+const oct=(v,n=3)=>v.toString(8).padStart(n,'0'),split=v=>oct(v>>8)+oct(v&255);
+const NAMES=['SP ','AF ','bC ','dE ','HL ','PC '];
+const regGet=()=>[SP,R[7]<<8|psw(),rp(0),rp(1),rp(2),PC][reg-1];
+function regSet(v){if(reg==1)SP=v;else if(reg==2){R[7]=v>>8;spsw(v)}else if(reg==6)PC=v;else srp(reg-3,v)}
+const SEG={0:'abcdef',1:'bc',2:'abdeg',3:'abcdg',4:'bcfg',5:'acdfg',6:'acdefg',7:'abc',S:'acdfg',P:'abefg',A:'abcefg',F:'aefg',b:'cdefg',C:'adef',d:'bcdeg',E:'adefg',H:'bcefg',L:'def','-':'g'};
+const PATH={a:'M4 3H16',b:'M17 4V17',c:'M17 19V32',d:'M4 33H16',e:'M3 19V32',f:'M3 4V17',g:'M4 18H16'};
+let shown='';
+function draw(){
+ let s;if(entry!==null){s=entry.padEnd(mode=='mem'&&alter?3:6,'-');s=mode=='mem'&&alter?split(addr)+s:s.padEnd(9,' ')}
+ else s=mode=='mem'?split(addr)+oct(M[addr]):split(regGet())+(NAMES[reg-1]||'---');
+ if(s+alter!=shown){shown=s+alter;$('disp').innerHTML=[...s].map((c,i)=>`<svg viewBox="0 0 22 36" stroke-width="3" stroke-linecap="round">${Object.keys(PATH).map(k=>`<path d="${PATH[k]}" stroke="${(SEG[c]||'').includes(k)?'#ff4133':'#3a0d0a'}"/>`).join('')}<circle cx="20" cy="34" r="1.8" fill="${alter&&i>5?'#ff4133':'#3a0d0a'}"/></svg>`).join('')}
+ [...$('leds').children].forEach((e,i)=>e.classList.toggle('on',[ie,!run,run,1][i]==true));
+ const t=text+'█';if($('screen').textContent!=t){$('screen').textContent=t;$('screen').scrollTop=1e6}
+}
+function key(k){
+ if(run)return;
+ if(k=='#'){mode='mem';entry='';alter=false}
+ else if(k=='.'&&!(mode=='reg'&&!reg)){mode='reg';entry=null;alter=false;reg=0}
+ else if(k=='*'){entry=null;alter=false}
+ else if(!reg&&mode=='reg'){if(k>='0'&&k<='4')reg=+k+1;else if(k=='.')reg=6}
+ else if(k=='/'){alter=!alter;entry=null}
+ else if(k=='+'||k=='-'){const n=k=='+'?1:-1;entry=null;if(mode=='mem')addr=addr+n&65535;else reg=(reg-1+n+6)%6+1}
+ else if(entry!==null||alter){
+  if(k>'7')return;entry=(entry||'')+k;
+  const byte=mode=='mem'&&alter;
+  if(entry.length==(byte?3:6)){
+   const v=byte?parseInt(entry,8)&255:(parseInt(entry.slice(0,3),8)&255)<<8|parseInt(entry.slice(3),8)&255;
+   if(byte){M[addr]=v;addr=addr+1&65535}else if(alter)regSet(v);else addr=v;
+   entry=null}}
+ else if(k=='4')run=true;
+ else if(k=='7'){step();if(mode=='mem')addr=PC}
+ else if(k=='5')addr=inp(addr&255)<<8|addr&255;
+ else if(k=='6')outp(addr&255,addr>>8);
+ else if(k=='8'){try{const d=JSON.parse(localStorage.h8tape);M.set(d,0x2000);out(10);for(const c of 'TAPE LOADED\r\n')out(c.charCodeAt(0))}catch(e){for(const c of 'NO TAPE\r\n')out(c.charCodeAt(0))}}
+ else if(k=='9'){try{localStorage.h8tape=JSON.stringify([...M.slice(0x2000,0x3000)]);for(const c of 'TAPE DUMPED\r\n')out(c.charCodeAt(0))}catch(e){}}
+}
+const KM={A:'+',B:'-',C:'*',D:'/',E:'#',F:'.'};
+[['7','SI','IR'],['8','LOAD',"AF'"],['9','DUMP',"BC'"],['A','NEXT',"+ DE'"],['4','GO','HL'],['5','IN','IX'],['6','OUT','IY'],['B','LAST',"- HL'"],['1','','174 AF'],['2','','270 BC'],['3','','274 DE'],['C','CANCEL','*'],['0','BOOT 17','170 SP'],['F','REG','. PC'],['E','MEM','# RTM/0'],['D','ALTER','/ RST/0']].forEach(([c,u,l])=>{
+ const k=KM[c]||c,b=document.createElement('button');b.innerHTML=`<s>${u||'&nbsp;'}</s>${c}<small>${l}</small>`;b.onclick=()=>{key(k);draw()};$('keys').append(b)});
+const stop=()=>{run=false;entry=null;alter=false};
+function reset(){stop();B=null;PC=0x2040;SP=0x2280;ie=0;mode='reg';reg=6;q.length=0;text='';col=0;for(const c of 'H8 READY\r\n')out(c.charCodeAt(0))}
+function load(){reset();const e=EX[$('ex').value];
+ if(e[4]){basic();for(const l of e[3].split('|'))B.prog[parseInt(l)]=l.replace(/^\d+ /,'');$('list').textContent=e[3].replace(/\|/g,'\n');say('LOADED. TYPE RUN OR LIST\r\n*');return}
+ const b=asm(e[3]+IO);M.set(b,0x2040);addr=0x2040;
+ $('list').textContent='040100: '+b.map(v=>oct(v)).join(' ')}
+for(const [label,kind] of [['Machine code',0],['Benton Harbor BASIC',1]]){const g=document.createElement('optgroup');g.label=label;EX.forEach((e,n)=>{if(!!e[4]==kind)g.append(new Option(e[0],n))});$('ex').append(g)}
+$('ex').onchange=()=>{const e=EX[$('ex').value];$('desc').textContent=e[1];$('how').textContent=e[2];$('list').textContent=''};
+$('load').onclick=()=>{load();draw()};
+$('bas').onclick=()=>{reset();basic();say('*');$('kb').focus({preventScroll:true})};
+$('run').onclick=()=>{load();if(B)enter('RUN');else run=true;$('kb').focus({preventScroll:true})};
+$('rtm').onclick=()=>{stop();if(B){B=null;say('\r\nH8 MONITOR\r\n')}draw()};$('rst').onclick=()=>{reset();draw()};
+$('crt').onclick=()=>$('kb').focus({preventScroll:true});
+const type=c=>{if(B)bkey(c);else if(q.length<64)q.push(c)};
+$('kb').addEventListener('keydown',e=>{const c=e.ctrlKey&&e.key=='c'?3:{Enter:13,Backspace:8,Escape:27}[e.key];if(c){type(c);e.preventDefault()}});
+$('kb').addEventListener('input',()=>{for(const c of $('kb').value.toUpperCase())type(c.charCodeAt(0)&127);$('kb').value=''});
+document.addEventListener('keydown',e=>{if(e.target.id=='kb'||e.target.tagName=='SELECT'||e.ctrlKey||e.metaKey)return;{const k=e.key.length==1&&KM[e.key.toUpperCase()]||e.key;if(k.length==1&&'0123456789+-*/#.'.includes(k)){e.preventDefault();key(k);draw()}}});
+$('ex').onchange();reset();
+(function frame(){for(let i=0;run&&i<5000;i++)step();tick();draw();requestAnimationFrame(frame)})();
+</script></body></html>
